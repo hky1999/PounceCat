@@ -1,0 +1,61 @@
+Sources/Pounce.swift
+  s_953eb9ce83d401::t_f316a2e66bb318 16
+Windows/pie.go
+  s_953eb9ce83d401::t_3bc41ac8600bb2 1-44
+Sources/Pie.swift
+  s_953eb9ce83d401::t_f8ee92f91d96a4 6,11-12,18-19,32-35,38,50,66,68-72,74,76-85,87,94,106-201
+  s_953eb9ce83d401::t_a743305da11a77 202
+Windows/main_windows.go
+  s_953eb9ce83d401::t_3bc41ac8600bb2 7,72-77,83,89-92,95-112,115-136,138-139,141-143,175-178,181-195,198-200,202-204,207-219,238,248,272-281,292,298-303,305-306,338-340,359-364,366-371,376-382,386-387,392
+Sources/Tabby.swift
+  s_953eb9ce83d401::t_f316a2e66bb318 189-191,193-194,203-212,214-215,223-227,235-247,266,275,277-288,290,292-296,304-305,313-315,320-322,334,350
+  s_953eb9ce83d401::t_57a2302863376d 228-234,267-268
+Windows/sprites.go
+  s_953eb9ce83d401::t_3bc41ac8600bb2 22-26
+Windows/motion_test.go
+  s_953eb9ce83d401::t_3bc41ac8600bb2 47,96-116
+  s_953eb9ce83d401::t_af00444ce9a31a 117
+Info.plist
+  s_953eb9ce83d401::t_d6458b2fffb3ce 22,24
+README.md
+  s_953eb9ce83d401::t_683cc50ed89818 7,13-18,32-33,35,68-69
+Sources/Touch.swift
+  s_953eb9ce83d401::t_769591afd4b844 16-22,30
+Sources/main.swift
+  s_953eb9ce83d401::t_a0491f7a55ae4e 8,21-22,37-40,42-47,60,66-70,72-73,85-86,113,129-135,168-170,175-179,181-182,213-218,224-226,232,236-244,260,264
+Tools/MenuTest.swift
+  s_953eb9ce83d401::t_cec9da253a67c9 16-19,22-23,28
+Tools/Poses.swift
+  s_953eb9ce83d401::t_907631e142b078 17
+Tools/Preview.swift
+  s_953eb9ce83d401::t_2d39bb5888328b 8-9,15,17-18,32,51-53,64-69
+Tools/Sprites.swift
+  s_953eb9ce83d401::t_796fb8f746ff6b 11-12,19,25-28
+Tools/Tap.swift
+  s_953eb9ce83d401::t_137eeeda856eab 26,33-35
+Tools/Tests.swift
+  s_953eb9ce83d401::t_a9f8bf0dce7852 5-12
+Windows/press.go
+  s_953eb9ce83d401::t_cf0e17ca8be7f1 68-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "54e506648e8195eb8a054ca3fef0e13298063303",
+  "prompts": {},
+  "sessions": {
+    "s_953eb9ce83d401": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bfd1-102f-7c42-9f6c-a01f6c232eb3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "hky1999 <50011172+hky1999@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_3bc41ac8600bb2": 19,
+    "t_f316a2e66bb318": 19,
+    "t_f8ee92f91d96a4": 19
+  }
+}
