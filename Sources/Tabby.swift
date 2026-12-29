@@ -82,9 +82,12 @@ struct Trail {
 struct Tabby {
     let g: CGContext
     let ink = 0x343440
-    let fur = 0xfffdfa
+    var coat: Coat = .tabby
+    var fur: Int { coat.colors.0 }
+    var accent: Int { coat.colors.1 }
+    var pie: Bool { coat == .pie }
     let gray = 0xd7d7dd
-    let stripe = 0x858594
+    var stripe: Int { coat.colors.2 }
 
     func stroke(_ path:CGPath, _ width:CGFloat, _ color:Int) {
         g.addPath(path)
@@ -106,6 +109,7 @@ struct Tabby {
     func face(_ x:CGFloat,_ y:CGFloat,_ yaw:CGFloat,_ back:CGFloat,_ blink:Bool,_ tilt:CGFloat,_ dash:CGFloat) {
         g.saveGState()
         defer { g.restoreGState() }
+        if pie { terrier(x,y,yaw,back,blink,tilt,dash); return }
         g.translateBy(x:x,y:y)
         g.rotate(by:tilt)
         g.scaleBy(x:1-0.08*abs(yaw),y:1)
@@ -117,11 +121,16 @@ struct Tabby {
         g.saveGState()
         g.addPath(head); g.clip()
         let shift = yaw*8*(1-back)
-        fill(Path(-24,-25).l(25,-25).l(23,1).q(14,1,shift,-6).q(-8,2,-25,0).closed,0xe5e5eb)
+        if coat == .calico {
+            fill(Path(-24,-25).l(shift-2,-25).q(shift,-5,-23,1).closed,accent)
+            fill(Path(shift+3,-25).q(shift+4,-7,26,-1).l(24,-26).closed,stripe)
+        } else {
+        fill(Path(-24,-25).l(25,-25).l(23,1).q(14,1,shift,-6).q(-8,2,-25,0).closed,accent)
         for d:CGFloat in [-1,0,1] {
             let sx = d*5.6+shift
             let sy:CGFloat = -14+back*7
             fill(Path(sx-2,sy).q(sx,sy-3,sx+2,sy).q(sx+2,sy+7,sx+d,sy+(d == 0 ? 11:8)).q(sx-2,sy+4,sx-2,sy).closed,stripe)
+        }
         }
         g.restoreGState()
         stroke(head,2.55,ink)
@@ -162,7 +171,7 @@ struct Tabby {
         }
     }
 
-    func draw(_ h:CGFloat, running:Bool, phase:CGFloat, age:CGFloat, bounce:CGFloat, dash:CGFloat, gaze:CGFloat? = nil, tailAngle:CGFloat? = nil) {
+    func draw(_ h:CGFloat, running:Bool, phase:CGFloat, age:CGFloat, bounce:CGFloat, dash:CGFloat, gaze:CGFloat? = nil, tailAngle:CGFloat? = nil, leap:Pounce = Pounce(time:1)) {
         g.saveGState()
         defer { g.restoreGState() }
         g.setLineCap(.round)
@@ -176,24 +185,25 @@ struct Tabby {
         let back = depth < 0
         let wave = running ? sin(phase) : 0
         let up = running ? abs(wave)*(1.4+2*bounce)+dash*(2+wave*2) : sin(age*3)*0.85
-        let stretch:CGFloat = 12.5+2*bounce+3*dash*wave
+        let stretch:CGFloat = 12.5+2*bounce+3*dash*wave+leap.extend*1.6-leap.crouch*2
         let x = 50+side*3
-        let y = 58-up
-        let a = CGPoint(x:x+side*stretch,y:y+depth*10+dash*3)
+        let y = 58-up+leap.crouch*7+leap.landing*2.5-leap.air*3
+        let a = CGPoint(x:x+side*stretch,y:y+depth*10+dash*3+leap.landing*4)
         let b = CGPoint(x:x-side*stretch,y:y-depth*10)
         g.saveGState()
         g.setAlpha(0.16)
-        oval(53,81+2*abs(depth),17+side*15-2*up,4,ink)
+        oval(53,81+2*abs(depth)+10*leap.air,17+side*15-2*up-9*leap.air,4-2*leap.air,ink)
         g.restoreGState()
 
         func tail() {
-            let s = running ? sin(phase-0.6) : sin(age*2)
+            let s = pie ? sin(running ? phase:age*8) : running ? sin(phase-0.6) : sin(age*2)
             let trailing = sign*cos(tailAngle ?? h)
-            let tipX = min(91,max(9,b.x-trailing*(26+dash*7)+(1-side)*sign*(back ? 13:7)+s*4*sign))
-            let tipY = max(7,b.y - (35+6*depth) + s*4+dash*side*14)
+            let tipX = min(91,max(9,b.x-trailing*(26+dash*7)+(1-side)*sign*(back ? 13:7)+s*(pie ? 10:4)*sign))
+            let tipY = max(7,b.y - ((pie ? 23:35)+6*depth) + s*(pie ? 8:4)+dash*side*14)
             let tail = Path(b.x-6*side,b.y-3).c(b.x-24*trailing,b.y-6,tipX-3*side,tipY+9,tipX,tipY).path
             stroke(tail,11.5,ink)
-            stroke(tail,7,fur)
+            stroke(tail,7,coat == .calico ? accent:fur)
+            if pie { return }
             g.saveGState()
             g.setLineDash(phase:0,lengths:[3.5,4.5])
             g.setLineCap(.butt)
@@ -201,9 +211,9 @@ struct Tabby {
             g.restoreGState()
         }
         func head() {
-            let hy = max(28,a.y-17+dash*6)
-            face(a.x+faceSide*2,hy,faceSide,hidden,!running && age.truncatingRemainder(dividingBy:3.2)>3.04,
-                 faceSide*(0.075+dash*0.14)+wave*0.04*sign,dash)
+            let hy = max(pie ? 34:28,a.y-(pie ? 19:17)+dash*6-leap.landing*2)
+            face(a.x+faceSide*(pie ? -1:2),hy,faceSide,hidden,!running && age.truncatingRemainder(dividingBy:3.2)>3.04,
+                 faceSide*(0.075+dash*0.14+leap.extend*0.13)+wave*0.04*sign,dash)
         }
         func foot(_ front:Bool,_ near:Bool,blend:Bool = false) {
             let p = front ? a:b
@@ -217,13 +227,27 @@ struct Tabby {
             let lift = running ? max(0,cos(beat)*limb)*(3.5+2*bounce) : 0
             let reach = stride*(5+5*bounce+5*dash)*(1-0.65*side*abs(depth))
             let hip = p.x+lane*0.8
-            let toe = p.x+lane+reach*side
+            let contact = Pounce.toe(h,front:front,near:near)
+            let walk = p.x+lane+reach*side
+            let toe = walk+(contact.x-walk)*leap.extend
             let floor = 76 + limb*depth*7.5 + d*side*3
-            let sole = floor+depth*reach*0.42-lift-dash*(5+wave*3)
-            let leg = Path(hip,p.y+5).q(hip-limb*2*side,sole-4,toe,sole).l(toe+1.4*side,sole).path
+            let stepY = floor+depth*reach*0.42-lift-dash*(5+wave*3)
+            let sole = stepY+(contact.y-stepY)*leap.extend-leap.air*(front ? (near ? 7:12):9)
+            let attacking = front && near
+            let wrist = attacking ? leap.extend : 0
+            let jointX = hip-limb*2*side+(toe-hip)*0.42*wrist
+            let leg = Path(hip,p.y+5).q(jointX,sole-4-11*wrist,toe,sole)
+                .l(toe+(1.4+1.5*wrist)*side,sole).path
             if blend {
                 stroke(leg,8.9,fur)
-                if !running { stroke(Path(toe,sole+2).l(toe,sole+3.6).path,1.1,stripe) }
+                if !running {
+                    if attacking && leap.extend > 0.45 {
+                        oval(toe,sole,6.4,4.7,fur)
+                        for dx:CGFloat in [-1.6,1.8] {
+                            stroke(Path(toe+dx,sole+2).l(toe+dx,sole+4.2).path,1.15,stripe)
+                        }
+                    } else { stroke(Path(toe,sole+2).l(toe,sole+3.6).path,1.1,stripe) }
+                }
             } else {
                 stroke(leg,14,ink)
                 stroke(leg,9,near ? fur:gray)
@@ -236,7 +260,7 @@ struct Tabby {
             // The projected spine shortens in front and rear views.
             g.rotate(by:depth*side*1.32)
             let w = 17+side*11+side*(stretch-12.5)
-            let height = 19-side*2-dash*3
+            let height = (pie ? 16.5:19)-side*2-dash*3-3*leap.landing-2*leap.crouch
             g.scaleBy(x:w/28,y:height/17)
             // Raised rump, dipped back, rounded chest and a shallow belly tuck.
             let trunk = Path(-28,1).c(-28,-12,-18,-21,-6,-16)
@@ -246,10 +270,22 @@ struct Tabby {
             fill(trunk,fur,2.45)
             g.saveGState()
             g.addPath(trunk); g.clip()
-            fill(Path(-30,-6).q(-18,-1,-9,-6).q(0,-9,14,-6).l(20,-25).l(-30,-24).closed,0xe4e4e9)
+            if pie {
+                // White spine and chest, separate shoulder and rump patches.
+                let shift = (1-side)*11
+                oval(-3-shift,-4,8.5,15,accent)
+                oval(-23,-9,8,11,0xa85f2d)
+                if back { oval(21,-10,7,11,accent) }
+            } else if coat == .calico {
+                oval(-19,-7,11,14,accent)
+                oval(0,-12,9,10,stripe)
+                oval(10,1,6,5,accent)
+            } else {
+            fill(Path(-30,-6).q(-18,-1,-9,-6).q(0,-9,14,-6).l(20,-25).l(-30,-24).closed,accent)
             for i in 0...2 {
                 let u = CGFloat(i)*6-12
                 fill(Path(u-2,-17).l(u+2,-17).q(u-1,-7,u+1,-2).q(u-6,-8,u-2,-17).closed,stripe)
+            }
             }
             g.restoreGState()
             stroke(trunk,2.45,ink)
@@ -277,9 +313,10 @@ struct Tabby {
             tail()
         } else {
             head()
+            if pie { return }
             // Leave the cheeks outlined but let the chin flow into the chest.
             let hx = a.x+faceSide*2
-            let chin = max(28,a.y-17+dash*6)+16
+            let chin = max(28,a.y-17+dash*6-leap.landing*2)+16
             fill(Path(hx-10,chin-3).q(hx,chin-1,hx+8,chin-3)
                 .l(hx+7,chin+3).q(hx,chin+6,hx-10,chin+2).closed,fur)
             stroke(Path(hx-8,chin-1).q(hx-3,chin+1,hx,chin).q(hx+3,chin+3,hx+7,chin-1).path,1.45,gray)

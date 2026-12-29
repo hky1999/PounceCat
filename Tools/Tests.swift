@@ -2,6 +2,31 @@ import AppKit
 
 @main struct Tests {
     static func main() {
+        var press = Press()
+        press.step(1,mouse:.zero,now:0)
+        press.step(1,mouse:.zero,now:0.29)
+        precondition(press.reach>0.99)
+        press.step(0,mouse:.zero,now:1)
+        press.step(0,mouse:.zero,now:1.3)
+        precondition(!press.active)
+        press.step(2,mouse:.zero,now:2)
+        precondition(press.active && press.toss == 0)
+        press.step(0,mouse:.zero,now:3)
+        precondition(!press.active)
+        for k in -4...28 {
+            let angle = CGFloat(k)*CGFloat.pi/24
+            let point = CGPoint(x:246,y:379)
+            let pose = Pounce(time:0.29)
+            let c = pose.position(start:.zero,rest:.zero,target:point,size:100,angle:angle)
+            let toe = Pounce.toe(angle,front:true,near:true)
+            let dx = (toe.x-50)*(cos(angle)<0 ? -1:1)
+            precondition(abs(c.x+dx-point.x)<0.01 && abs(c.y-toe.y+50-point.y)<0.01)
+        }
+        press.step(1,mouse:CGPoint(x:150,y:80),now:5)
+        press.step(0,mouse:CGPoint(x:150,y:80),now:5.03)
+        press.step(0,mouse:.zero,now:5.3)
+        precondition(press.leap.landing == 1 && press.point.x == 150)
+        print("Quick tap, held click, release and projected paw contact passed")
         var count = 0
         var cat = Chase()
         var t = 0.0
@@ -84,15 +109,23 @@ import AppKit
         for i in 1...100 {
             let mouse = CGPoint(x:300+18*sin(Double(i)*0.2),y:255)
             touch.update(mouse:mouse,center:center,size:60,now:Double(i)*0.02,dt:0.02)
-            precondition(touch.inside && !touch.asleep)
+            precondition(touch.inside && !touch.asleep && !touch.lying)
         }
         let end = CGPoint(x:300+18*sin(20.0),y:255)
+        touch.update(mouse:end,center:center,size:60,now:3.019,dt:0.02)
+        precondition(!touch.lying)
+        touch.update(mouse:end,center:center,size:60,now:3.02,dt:0.02)
+        precondition(touch.lying)
         touch.update(mouse:end,center:center,size:60,now:9.1,dt:0.02)
-        precondition(touch.inside && touch.asleep)
+        precondition(touch.lying && !touch.asleep)
         touch.update(mouse:.zero,center:center,size:60,now:9.2,dt:0.02)
         precondition(!touch.inside && !touch.asleep)
         touch.update(mouse:.zero,center:center,size:60,now:16.3,dt:0.02)
         precondition(!touch.inside && touch.asleep)
+        touch.update(mouse:center,center:center,size:60,now:17,dt:0.02)
+        touch.update(mouse:.zero,center:center,size:60,now:19.9,dt:0.02)
+        touch.update(mouse:center,center:center,size:60,now:20,dt:0.02)
+        precondition(!touch.lying && touch.held == 0)
         print("Pet, sleep and wake transitions passed")
         print("Tabby passes continuous rotation, rest, corners")
         print("OK — \(count) frames, all sizes/speeds/distances, corners, negative coordinates, wake/run/reach/sit/sleep")

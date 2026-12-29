@@ -1,9 +1,11 @@
 import AppKit
 
 enum Coat: Int, CaseIterable {
-    case calico, ginger, silver
+    case tabby, calico, ginger, silver, pie
     var colors: (Int, Int, Int, Int) {
         switch self {
+        case .tabby: return (0xfffdfa,0xe5e5eb,0x858594,0x858594)
+        case .pie: return (0xfffefa,0xb46c35,0x874624,0x934923)
         case .calico: return (0xfff7e7, 0xffa047, 0x645762, 0xf45355)
         case .ginger: return (0xffe3b3, 0xffab45, 0xe47129, 0x19ac9a)
         case .silver: return (0xf9fbff, 0xa6b6cc, 0x546884, 0xf45879)

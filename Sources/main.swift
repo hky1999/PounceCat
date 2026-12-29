@@ -2,26 +2,31 @@ import AppKit
 
 final class CatView: NSView {
     override var isFlipped: Bool { true }
+    var action = Press()
     var touch = Touch()
-    var motion = Chase()
     var trail = Trail()
-    var tabby = true
-    var coat = Coat.calico
+    var coat = Coat.tabby
     override func draw(_ dirtyRect: NSRect) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         c.clear(bounds)
         c.scaleBy(x:bounds.width/100,y:bounds.height/100)
-        if touch.inside || (tabby && touch.asleep) {
-            Tabby(g:c).rest(sleep:touch.asleep,phase:touch.asleep ? ProcessInfo.processInfo.systemUptime*2 : touch.phase,
-                            lean:touch.lean,coat:tabby ? nil:coat)
-            return
+        let pet = Tabby(g:c,coat:coat)
+        if action.leap.active {
+            let base = action.leap.time < 0.36 ? action.facing:trail.heading
+            let delta = action.angle-base
+            let turn = atan2(sin(delta),cos(delta))
+            let h = base+turn*action.leap.extend
+            pet.draw(h,running:false,phase:0,age:0,bounce:0,dash:0,leap:action.leap)
+        } else if touch.lying || touch.asleep {
+            pet.rest(sleep:touch.asleep,phase:touch.asleep ? ProcessInfo.processInfo.systemUptime*2 : touch.phase,
+                     lean:touch.lean,entry:touch.entry)
+        } else if touch.inside {
+            pet.draw(trail.heading,running:false,phase:0,age:touch.held,bounce:0,dash:0,
+                     gaze:trail.heading+touch.lean*0.2)
+        } else {
+            pet.draw(trail.heading,running:trail.moving,phase:trail.phase,age:trail.age,
+                     bounce:trail.bounce,dash:trail.dash,gaze:trail.gaze,tailAngle:trail.tailAngle)
         }
-        if tabby {
-            Tabby(g:c).draw(trail.heading,running:trail.moving,phase:trail.phase,age:trail.age,bounce:trail.bounce,dash:trail.dash,gaze:trail.gaze,tailAngle:trail.tailAngle)
-            return
-        }
-        Kitten(g:c,coat:coat).draw(motion.pose,phase:motion.phase,idle:motion.idle,
-                                    right:motion.right,look:motion.look)
     }
 }
 
@@ -38,7 +43,7 @@ enum Option: String, CaseIterable {
     case coat, size, speed, distance, tip
     var menu: (String, [String]) {
         switch self {
-        case .coat: return ("猫咪",["线描虎斑","三花","橘猫","银灰"])
+        case .coat: return ("伙伴",["线描虎斑","三花","橘猫","银灰","小 Pie · 杰克罗素"])
         case .tip: return ("指针",["箭头加黑点","系统原样"])
         case .size: return ("大小",["迷你","标准","大号"])
         case .speed: return ("追赶速度",["慢悠悠","轻快","飞奔"])
@@ -55,6 +60,8 @@ final class CatApp: NSObject, NSApplicationDelegate {
     let panel = NSPanel(contentRect:.zero, styleMask:[.borderless,.nonactivatingPanel],
                         backing:.buffered,defer:false)
     let cat = CatView()
+    let effect = NSPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+    let play = PlayView()
     let dot = NSPanel(contentRect:NSRect(x:0,y:0,width:10,height:10),
                       styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
     var showDot = true
@@ -70,7 +77,7 @@ final class CatApp: NSObject, NSApplicationDelegate {
     var screens = [CGRect]()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        for panel in [self.panel,dot] {
+        for panel in [self.panel,dot,effect] {
             panel.backgroundColor = .clear
             panel.isOpaque = false
             panel.hasShadow = false
@@ -81,6 +88,8 @@ final class CatApp: NSObject, NSApplicationDelegate {
             panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle,.stationary]
             panel.isExcludedFromWindowsMenu = true
         }
+        effect.contentView = play
+        effect.level = .statusBar
         dot.contentView = TipView()
         dot.level = .statusBar
         panel.contentView = cat
@@ -92,22 +101,22 @@ final class CatApp: NSObject, NSApplicationDelegate {
     func updateScreens() {
         screens = NSScreen.screens.map(\.frame)
         cat.touch = Touch()
-        cat.motion = Chase()
         cat.trail = Trail()
     }
     func applicationDidChangeScreenParameters(_ notification: Notification) { updateScreens() }
     func configure() {
-        cat.tabby = Option.coat.index == 0
-        cat.coat = Coat(rawValue:Option.coat.index-1) ?? .calico
+        cat.coat = Coat(rawValue:Option.coat.index) ?? .tabby
         showDot = Option.tip.index == 0
         if !showDot || paused { dot.orderOut(nil) }
         size = [42,60,88][Option.size.index]
         speed = [4.2,7.5,12][Option.speed.index]
-        distance = [0.69,0.96,1.55][Option.distance.index]
-        if cat.tabby { distance = [0.49,0.57,0.85][Option.distance.index] }
+        distance = [0.49,0.57,0.85][Option.distance.index]
+        effect.orderOut(nil)
+        play.press = Press()
+        play.coat = cat.coat
+        effect.setContentSize(NSSize(width:size*2.4,height:size*2.4))
         panel.setContentSize(NSSize(width:size,height:size))
         cat.touch = Touch()
-        cat.motion = Chase()
         cat.trail = Trail()
         if !paused {
             tick()
@@ -170,44 +179,39 @@ final class CatApp: NSObject, NSApplicationDelegate {
             let mark = CGPoint(x:(mouse.x-5).rounded(),y:(mouse.y-5).rounded())
             if mark != dot.frame.origin { dot.setFrameOrigin(mark) }
         }
-        let current = cat.tabby ? cat.trail.center : cat.motion.center
+        let current = cat.trail.center
         if !screen.contains(current) { cat.touch = Touch() }
         let wasInside = cat.touch.inside
         cat.touch.update(mouse:mouse,center:current,size:size,now:now,dt:dt)
-        if cat.touch.inside {
-            cat.needsDisplay = true
-            setRate(cat.touch.asleep ? 15:30)
-            return
-        }
-        if wasInside { cat.needsDisplay = true }
-        if cat.tabby {
+        if !cat.touch.inside {
             cat.trail.step(mouse:mouse,screen:screen,now:now,dt:dt,size:size,distance:distance,speed:speed)
-        } else {
-            cat.motion.step(mouse:mouse,screen:screen,now:now,dt:dt,size:size,distance:distance,speed:speed)
         }
-        let center = cat.tabby ? cat.trail.center : cat.motion.center
+        let rest = cat.trail.center
+        let wasActive = cat.action.leap.active
+        play.press.step(NSEvent.pressedMouseButtons & 3,mouse:mouse,now:now,
+                        center:rest,heading:cat.trail.heading,size:size)
+        cat.action = play.press
+        let action = cat.action
+        let center = action.leap.active ? action.leap.position(start:action.start,rest:rest,
+                            target:action.point,size:size,angle:action.angle) : rest
         let origin = CGPoint(x:(center.x-size/2).rounded(),y:(center.y-size/2).rounded())
         if origin != panel.frame.origin { panel.setFrameOrigin(origin) }
-        if cat.tabby {
-            let running = cat.trail.moving || cat.trail.turning
-            if running || cat.trail.age <= dt || now-lastDraw >= 0.09 {
-                cat.needsDisplay = true
-                lastDraw = now
-            }
-            setRate(running || cat.trail.age < 0.3 ? 60 : 30)
-            return
-        }
-        // Keep checking for movement when idle, but redraw the slow breathing less often.
-        let interval: Double = cat.motion.pose == .sleep ? 0.16 : cat.motion.pose == .sit ? 0.075 : 0
-        if now-lastDraw >= interval || fps == 0 || cat.motion.idle <= dt {
+
+        // Observe only the two mouse buttons. No event tap or click interception.
+        if play.press.toss < 1 {
+            let p = play.press.point
+            play.pet = CGPoint(x:(center.x-p.x)*100/size,y:(p.y-center.y)*100/size)
+            effect.setFrameOrigin(CGPoint(x:p.x-1.2*size,y:p.y-1.2*size))
+            if !effect.isVisible { effect.orderFrontRegardless() }
+            play.needsDisplay = true
+        } else if effect.isVisible { effect.orderOut(nil) }
+
+        let running = cat.trail.moving || cat.trail.turning
+        if wasActive || action.leap.active || wasInside || cat.touch.inside || running || cat.trail.age <= dt || now-lastDraw >= 0.09 {
             cat.needsDisplay = true
             lastDraw = now
         }
-        switch cat.motion.pose {
-        case .run,.reach: setRate(60)
-        case .sit: setRate(24)
-        case .sleep: setRate(15)
-        }
+        setRate(play.press.active || running || cat.trail.age < 0.3 ? 60:40)
     }
 }
 

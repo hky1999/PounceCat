@@ -62,7 +62,12 @@ type dibHeader struct {
 func wide(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
 
 var (
-	sheet                                = loadSheet()
+	sheet                                = loadSheet(0)
+	style                                int
+	feedback                             press
+	buttonState                          = user.NewProc("GetAsyncKeyState")
+	started                              = time.Now()
+	basePixels                           []byte
 	hwnd, dc, bitmap, original           uintptr
 	tray                                 notifyData
 	pixels                               []byte
@@ -124,26 +129,50 @@ func tick() bool {
 		lastMonitor = m
 	}
 	n := int([3]float64{42, 60, 88}[sizeIndex] * scale)
-	if dimension != n {
-		resize(n)
+	left, _, _ := buttonState.Call(1)
+	right, _, _ := buttonState.Call(2)
+	active := feedback.step(left&0x8000 != 0, right&0x8000 != 0, image.Pt(int(p.X), int(p.Y)), now.Sub(started).Seconds()+2, cat, n)
+	dim := n
+	if active {
+		dim = n * 3
+	}
+	if dimension != dim || len(basePixels) != n*n*4 {
+		resize(dim)
+		basePixels = make([]byte, n*n*4)
 	}
 	row, col := cat.step(image.Pt(int(p.X), int(p.Y)), area, n, dt,
 		[3]float64{4.2, 7.5, 12}[speedIndex], [3]float64{.49, .57, .85}[distanceIndex], scale)
-	mix := int(cat.blend * 32)
+	cx, cy, blendAmount := cat.x, cat.y, cat.blend
+	if feedback.clock < .58 {
+		cx, cy, row, col, blendAmount = feedback.jump(cat, n)
+	}
+	mix := int(blendAmount * 32)
 	key := (row*12+col)*33 + mix
 	if previousFrame != key {
-		raster(sheet, pixels, n, row, col)
-		if row < 192 && mix > 0 {
+		raster(sheet, basePixels, n, row, col)
+		if (row < 192 || row >= 226) && mix > 0 {
 			next := row/48*48 + (row+1)%48
+			if row >= 226 {
+				next = 226 + (row-226+1)%48
+			}
 			raster(sheet, secondary, n, next, col)
-			for i, v := range pixels {
-				pixels[i] = byte((int(v)*(32-mix) + int(secondary[i])*mix) / 32)
+			for i, v := range basePixels {
+				basePixels[i] = byte((int(v)*(32-mix) + int(secondary[i])*mix) / 32)
 			}
 		}
 		previousFrame = key
 	}
-	pos := point{int32(cat.x) - int32(n/2), int32(cat.y) - int32(n/2)}
-	sz := point{int32(n), int32(n)}
+	pos := point{int32(cx) - int32(dim/2), int32(cy) - int32(dim/2)}
+	sz := point{int32(dim), int32(dim)}
+	if active {
+		clear(pixels)
+		for i := 0; i < n; i++ {
+			copy(pixels[((i+n)*dim+n)*4:], basePixels[i*n*4:(i+1)*n*4])
+		}
+		feedback.paint(pixels, dim, n, image.Pt(int(pos.X), int(pos.Y)), style == 4)
+	} else {
+		copy(pixels, basePixels)
+	}
 	var zero point
 	blend := [4]byte{0, 0, 255, 1}
 	ok, _, _ := update.Call(hwnd, 0, uintptr(unsafe.Pointer(&pos)), uintptr(unsafe.Pointer(&sz)), dc, uintptr(unsafe.Pointer(&zero)), 0, uintptr(unsafe.Pointer(&blend)), 2)
@@ -162,6 +191,15 @@ func menu() {
 	} else {
 		add(1, 0, "暂停并隐藏")
 	}
+	add(0, 0x800, "")
+	for i, label := range labels {
+		var flag uintptr
+		if style == i {
+			flag = 8
+		}
+		add(uintptr(10+i), flag, label)
+	}
+	add(0, 0x800, "")
 	add(2, 0, "大小 · "+[3]string{"迷你", "标准", "大号"}[sizeIndex])
 	add(3, 0, "追赶速度 · "+[3]string{"慢悠悠", "轻快", "飞奔"}[speedIndex])
 	add(4, 0, "跟随距离 · "+[3]string{"贴近", "适中", "远一点"}[distanceIndex])
@@ -170,6 +208,12 @@ func menu() {
 	p := mouse()
 	user.NewProc("SetForegroundWindow").Call(hwnd)
 	id, _, _ := user.NewProc("TrackPopupMenu").Call(h, 0x102, uintptr(p.X), uintptr(p.Y), 0, hwnd, 0)
+	if id >= 10 && id < 15 && style != int(id)-10 {
+		style = int(id) - 10
+		sheet = loadSheet(style)
+		previousFrame = -1
+		cat = motion{}
+	}
 	switch id {
 	case 1:
 		paused = !paused

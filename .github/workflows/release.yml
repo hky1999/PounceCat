@@ -81,6 +81,6 @@ jobs:
           cd dist
           sha256sum *.zip > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "PounceCat $GITHUB_REF_NAME" --generate-notes \
-            --notes "macOS is ad-hoc signed and not notarized. Windows is unsigned." \
+            --title "PounceCat $GITHUB_REF_NAME" \
+            --notes "解压后打开应用。点爪印或系统托盘图标切换伙伴。Mac 版为临时签名，尚未经过 Apple 公证。Windows 版未签名。" \
             *.zip SHA256SUMS

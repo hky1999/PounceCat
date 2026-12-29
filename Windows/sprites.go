@@ -2,18 +2,24 @@ package main
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"image"
 	"image/draw"
 	"image/png"
 )
 
-//go:embed cats.png
-var pngData []byte
+//go:embed *.png
+var files embed.FS
+var styles = []string{"cats", "calico", "ginger", "silver", "pie"}
+var labels = []string{"线描虎斑", "三花", "橘猫", "银灰", "小 Pie · 杰克罗素"}
 
-func loadSheet() *image.RGBA {
+func loadSheet(style int) *image.RGBA {
+	pngData, err := files.ReadFile(styles[style] + ".png")
+	if err != nil {
+		panic(err)
+	}
 	src, err := png.Decode(bytes.NewReader(pngData))
-	if err != nil || src.Bounds() != image.Rect(0, 0, 12*96, 194*96) {
+	if err != nil || src.Bounds() != image.Rect(0, 0, 12*96, 274*96) {
 		panic("Invalid cat sprite sheet")
 	}
 	result := image.NewRGBA(src.Bounds())
