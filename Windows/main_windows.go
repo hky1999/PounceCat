@@ -4,6 +4,7 @@ package main
 
 import (
 	"image"
+	"math"
 	"os"
 	"runtime"
 	"syscall"
@@ -68,43 +69,78 @@ var (
 	buttonState                          = user.NewProc("GetAsyncKeyState")
 	started                              = time.Now()
 	basePixels                           []byte
-	hwnd, dc, bitmap, original           uintptr
+	hwnd, ballWindow                     uintptr
+	petLayer, ballLayer                  surface
+	ballEnabled                          = true
+	ballShown                            bool
+	spin                                 float64
+	waveStart                            time.Time
 	tray                                 notifyData
-	pixels                               []byte
 	cat                                  motion
 	last                                 time.Time
 	paused                               bool
 	sizeIndex, speedIndex, distanceIndex = 1, 1, 1
-	dimension, previousFrame             int
+	previousFrame                        int
 	lastMonitor                          uintptr
 	area                                 image.Rectangle
 	scale                                = 1.0
 )
 
-func releaseBitmap() {
-	if bitmap != 0 {
-		gdi.NewProc("SelectObject").Call(dc, original)
-		gdi.NewProc("DeleteObject").Call(bitmap)
-		bitmap = 0
+type surface struct {
+	dc, bitmap, original uintptr
+	pixels               []byte
+	size                 int
+}
+
+func (s *surface) releaseBitmap() {
+	if s.bitmap != 0 {
+		gdi.NewProc("SelectObject").Call(s.dc, s.original)
+		gdi.NewProc("DeleteObject").Call(s.bitmap)
+		s.bitmap = 0
 	}
+}
+func (s *surface) close() {
+	s.releaseBitmap()
+	if s.dc != 0 {
+		gdi.NewProc("DeleteDC").Call(s.dc)
+	}
+}
+func (s *surface) resize(n int) {
+	s.releaseBitmap()
+	if s.dc == 0 {
+		s.dc, _, _ = gdi.NewProc("CreateCompatibleDC").Call(0)
+	}
+	header := dibHeader{Size: 40, Width: int32(n), Height: -int32(n), Planes: 1, Depth: 32}
+	var addr unsafe.Pointer
+	s.bitmap, _, _ = gdi.NewProc("CreateDIBSection").Call(s.dc, uintptr(unsafe.Pointer(&header)), 0, uintptr(unsafe.Pointer(&addr)), 0, 0)
+	if s.bitmap == 0 || addr == nil {
+		panic("Cannot create overlay surface")
+	}
+	s.original, _, _ = gdi.NewProc("SelectObject").Call(s.dc, s.bitmap)
+	s.pixels = unsafe.Slice((*byte)(addr), n*n*4)
+	s.size = n
+}
+func (s *surface) present(window uintptr, pos point) bool {
+	sz := point{int32(s.size), int32(s.size)}
+	var zero point
+	blend := [4]byte{0, 0, 255, 1}
+	ok, _, _ := update.Call(window, 0, uintptr(unsafe.Pointer(&pos)), uintptr(unsafe.Pointer(&sz)), s.dc, uintptr(unsafe.Pointer(&zero)), 0, uintptr(unsafe.Pointer(&blend)), 2)
+	return ok != 0
+}
+func showBall(on bool) {
+	if on == ballShown {
+		return
+	}
+	var cmd uintptr
+	if on {
+		cmd = 4
+	}
+	user.NewProc("ShowWindow").Call(ballWindow, cmd)
+	ballShown = on
 }
 
 var secondary []byte
 
-func resize(n int) {
-	releaseBitmap()
-	header := dibHeader{Size: 40, Width: int32(n), Height: -int32(n), Planes: 1, Depth: 32}
-	var addr unsafe.Pointer
-	bitmap, _, _ = gdi.NewProc("CreateDIBSection").Call(dc, uintptr(unsafe.Pointer(&header)), 0, uintptr(unsafe.Pointer(&addr)), 0, 0)
-	if bitmap == 0 || addr == nil {
-		panic("Cannot create cat surface")
-	}
-	original, _, _ = gdi.NewProc("SelectObject").Call(dc, bitmap)
-	secondary = make([]byte, n*n*4)
-	pixels = unsafe.Slice((*byte)(addr), n*n*4)
-	dimension = n
-	previousFrame = -1
-}
 func mouse() point {
 	var p point
 	cursor.Call(uintptr(unsafe.Pointer(&p)))
@@ -136,15 +172,51 @@ func tick() bool {
 	if active {
 		dim = n * 3
 	}
-	if dimension != dim || len(basePixels) != n*n*4 {
-		resize(dim)
+	if petLayer.size != dim || len(basePixels) != n*n*4 {
+		petLayer.resize(dim)
+		previousFrame = -1
+		secondary = make([]byte, n*n*4)
 		basePixels = make([]byte, n*n*4)
+	}
+	if style == 4 && ballEnabled {
+		d := 2 * int(11*scale+.5)
+		if ballLayer.size != d {
+			ballLayer.resize(d)
+		}
+		spin += (float64(int(p.X)-cat.last.X) + .7*float64(int(p.Y)-cat.last.Y)) / (float64(d) / 2)
+		squash := feedback.progress(.185, .27) - feedback.progress(.36, .58) - .35*math.Sin(math.Pi*limit((feedback.clock-.36)/.22, 0, 1))
+		paintBall(ballLayer.pixels, d, spin, squash)
+		if !ballLayer.present(ballWindow, point{p.X - int32(d/2), p.Y - int32(d/2)}) {
+			return false
+		}
+		showBall(true)
+	} else {
+		showBall(false)
 	}
 	row, col := cat.step(image.Pt(int(p.X), int(p.Y)), area, n, dt,
 		[3]float64{4.2, 7.5, 12}[speedIndex], [3]float64{.49, .57, .85}[distanceIndex], scale)
+	if style == 4 && (feedback.left || feedback.right) {
+		cat.idle = 0
+	}
 	cx, cy, blendAmount := cat.x, cat.y, cat.blend
+	if active || feedback.clock < .58 {
+		waveStart = time.Time{}
+	}
 	if feedback.clock < .58 {
 		cx, cy, row, col, blendAmount = feedback.jump(cat, n)
+	} else if style == 4 && !active {
+		elapsed := cat.idle - 2
+		if !waveStart.IsZero() {
+			elapsed = now.Sub(waveStart).Seconds()
+			if elapsed >= 3 {
+				waveStart = time.Time{}
+			}
+		} else if cat.pet {
+			elapsed = -1
+		}
+		if elapsed >= 0 && elapsed < 3 {
+			row, col, blendAmount = greeting(elapsed, cat.heading)
+		}
 	}
 	mix := int(blendAmount * 32)
 	key := (row*12+col)*33 + mix
@@ -163,7 +235,7 @@ func tick() bool {
 		previousFrame = key
 	}
 	pos := point{int32(cx) - int32(dim/2), int32(cy) - int32(dim/2)}
-	sz := point{int32(dim), int32(dim)}
+	pixels := petLayer.pixels
 	if active {
 		clear(pixels)
 		for i := 0; i < n; i++ {
@@ -173,10 +245,7 @@ func tick() bool {
 	} else {
 		copy(pixels, basePixels)
 	}
-	var zero point
-	blend := [4]byte{0, 0, 255, 1}
-	ok, _, _ := update.Call(hwnd, 0, uintptr(unsafe.Pointer(&pos)), uintptr(unsafe.Pointer(&sz)), dc, uintptr(unsafe.Pointer(&zero)), 0, uintptr(unsafe.Pointer(&blend)), 2)
-	return ok != 0
+	return petLayer.present(hwnd, pos)
 }
 func menu() {
 	h, _, _ := user.NewProc("CreatePopupMenu").Call()
@@ -200,6 +269,16 @@ func menu() {
 		add(uintptr(10+i), flag, label)
 	}
 	add(0, 0x800, "")
+	if style == 4 {
+		if !paused {
+			add(6, 0, "小 Pie 拜拜")
+		}
+		var checked uintptr
+		if ballEnabled {
+			checked = 8
+		}
+		add(7, checked, "网球指针")
+	}
 	add(2, 0, "大小 · "+[3]string{"迷你", "标准", "大号"}[sizeIndex])
 	add(3, 0, "追赶速度 · "+[3]string{"慢悠悠", "轻快", "飞奔"}[speedIndex])
 	add(4, 0, "跟随距离 · "+[3]string{"贴近", "适中", "远一点"}[distanceIndex])
@@ -210,12 +289,21 @@ func menu() {
 	id, _, _ := user.NewProc("TrackPopupMenu").Call(h, 0x102, uintptr(p.X), uintptr(p.Y), 0, hwnd, 0)
 	if id >= 10 && id < 15 && style != int(id)-10 {
 		style = int(id) - 10
+		waveStart = time.Time{}
 		sheet = loadSheet(style)
 		previousFrame = -1
 		cat = motion{}
 	}
 	switch id {
+	case 6:
+		feedback = press{}
+		waveStart = time.Now()
+		cat.idle = 0
+	case 7:
+		ballEnabled = !ballEnabled
 	case 1:
+		waveStart = time.Time{}
+		showBall(false)
 		paused = !paused
 		if paused {
 			user.NewProc("ShowWindow").Call(hwnd, 0)
@@ -247,7 +335,9 @@ func procedure(h uintptr, msg uint32, w, l uintptr) uintptr {
 	case 0x7e:
 		lastMonitor = 0
 	case 2:
-		user.NewProc("PostQuitMessage").Call(0)
+		if h == hwnd {
+			user.NewProc("PostQuitMessage").Call(0)
+		}
 	default:
 		v, _, _ := def.Call(h, uintptr(msg), w, l)
 		return v
@@ -266,28 +356,40 @@ func main() {
 		panic("Cannot register window")
 	}
 	// Layered, click-through, no taskbar button, topmost, never activate on mouse input.
-	hwnd, _, _ = user.NewProc("CreateWindowExW").Call(0x080800a8, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(name)), 0x80000000, 0, 0, 1, 1, 0, 0, instance, 0)
-	runtime.KeepAlive(name)
-	if hwnd == 0 {
-		panic("Cannot create window")
+	create := func() uintptr {
+		h, _, _ := user.NewProc("CreateWindowExW").Call(0x080800a8, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(name)), 0x80000000, 0, 0, 1, 1, 0, 0, instance, 0)
+		if h == 0 {
+			panic("Cannot create window")
+		}
+		return h
 	}
-	dc, _, _ = gdi.NewProc("CreateCompatibleDC").Call(0)
-	defer gdi.NewProc("DeleteDC").Call(dc)
-	defer releaseBitmap()
+	hwnd = create()
+	ballWindow = create()
+	runtime.KeepAlive(name)
+	defer user.NewProc("DestroyWindow").Call(ballWindow)
+	defer petLayer.close()
+	defer ballLayer.close()
 	if !tick() {
 		panic("Cannot render cat")
 	}
 	if smoke {
+		style = 4
+		sheet = loadSheet(style)
+		previousFrame = -1
+		waveStart = time.Now().Add(-time.Second)
+		if !tick() || !ballShown {
+			panic("Cannot render Pie")
+		}
 		user.NewProc("DestroyWindow").Call(hwnd)
 		return
 	}
-	resize(32)
-	raster(sheet, pixels, 32, 12, 0)
+	petLayer.resize(32)
+	raster(sheet, petLayer.pixels, 32, 12, 0)
 	mask, _, _ := gdi.NewProc("CreateBitmap").Call(32, 32, 1, 1, 0)
 	iconInfo := struct {
 		Icon, X, Y  uint32
 		Mask, Color uintptr
-	}{1, 0, 0, mask, bitmap}
+	}{1, 0, 0, mask, petLayer.bitmap}
 	icon, _, _ := user.NewProc("CreateIconIndirect").Call(uintptr(unsafe.Pointer(&iconInfo)))
 	gdi.NewProc("DeleteObject").Call(mask)
 	defer user.NewProc("DestroyIcon").Call(icon)

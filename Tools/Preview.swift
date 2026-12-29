@@ -5,15 +5,17 @@ import ImageIO
     static func main() {
         let coat: Coat = CommandLine.arguments.contains("--pie") ? .pie : .tabby
         let url = URL(fileURLWithPath:coat == .pie ? "Pie.gif":"Preview.gif")
-        let output = CGImageDestinationCreateWithURL(url as CFURL,"com.compuserve.gif" as CFString,480,nil)!
+        let frames = coat == .pie ? 605 : 480
+        let output = CGImageDestinationCreateWithURL(url as CFURL,"com.compuserve.gif" as CFString,frames,nil)!
         CGImageDestinationSetProperties(output,[kCGImagePropertyGIFDictionary:[kCGImagePropertyGIFLoopCount:0]] as CFDictionary)
         let rect = CGRect(x:0,y:0,width:600,height:300)
         var cat = Trail()
         var touch = Touch()
         var anchor = CGPoint.zero
-        for i in 0..<480 {
+        for i in 0..<frames {
             autoreleasepool {
-                let t = CGFloat(i)/25
+                let clock = CGFloat(i)/25
+                let t = coat == .pie ? clock-min(5,max(0,clock-4.5)) : clock
                 let angle = CGFloat.pi * (1.0 - min(1,t/4.3)*2)
                 var x = 300 + cos(angle)*179
                 var y = 130 + sin(angle)*82
@@ -27,7 +29,7 @@ import ImageIO
                     y = 120
                 }
                 let pointer = CGPoint(x:x,y:y)
-                let now = t+(t>17.8 ? 7.0:0)
+                let now = clock+(t>17.8 ? 7.0:0)
                 touch.update(mouse:pointer,center:cat.center,size:94,now:now,dt:0.04)
                 if !touch.inside {
                     cat.step(mouse:pointer,screen:rect,now:now,dt:0.04,size:94,distance:0.57,speed:7.5)
@@ -46,7 +48,9 @@ import ImageIO
                 c.saveGState()
                 c.translateBy(x:cat.center.x-47,y:300-cat.center.y-47)
                 c.scaleBy(x:0.94,y:0.94)
-                if touch.lying || touch.asleep {
+                if coat == .pie, let wave = touch.waveTime(at:now,requested:nil) {
+                    Tabby(g:c,coat:coat).greet(wave,from:cat.heading)
+                } else if touch.lying || touch.asleep {
                     Tabby(g:c,coat:coat).rest(sleep:touch.asleep,phase:touch.asleep ? now*2:touch.phase,lean:touch.lean,entry:touch.entry)
                 } else if touch.inside {
                     Tabby(g:c,coat:coat).draw(cat.heading,running:false,phase:0,age:touch.held,bounce:0,dash:0,
@@ -57,7 +61,12 @@ import ImageIO
                 c.restoreGState()
                 c.translateBy(x:x,y:300-y)
                 c.setFillColor(rgb(0x302734))
-                c.fillEllipse(in:CGRect(x:-5,y:-5,width:10,height:10))
+                if coat == .pie {
+                    Tabby(g:c,coat:coat).tennisBall(at:.zero,radius:10,spin:(x-y*0.7)/11,squash:0)
+                    c.scaleBy(x:0.6,y:0.6)
+                } else {
+                    c.fillEllipse(in:CGRect(x:-5,y:-5,width:10,height:10))
+                }
                 c.setStrokeColor(rgb(0xffffff))
                 c.setLineWidth(2.5)
                 c.setLineJoin(.round)

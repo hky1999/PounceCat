@@ -13,7 +13,13 @@ struct Touch {
     private var previous: CGPoint?
     private var lastInput: Double = 0
 
-    mutating func update(mouse: CGPoint, center: CGPoint, size: CGFloat, now: Double, dt: CGFloat) {
+    func waveTime(at now:Double, requested:Double?) -> CGFloat? {
+        let elapsed = now-(requested ?? (lastInput+2))
+        guard elapsed >= 0, elapsed < 3.0, requested != nil || !inside else { return nil }
+        return elapsed
+    }
+
+    mutating func update(mouse: CGPoint, center: CGPoint, size: CGFloat, now: Double, dt: CGFloat, playing: Bool = false) {
         defer { previous = mouse }
         guard let previous else { lastInput = now; return }
         let travel = hypot(mouse.x-previous.x,mouse.y-previous.y)
@@ -21,7 +27,7 @@ struct Touch {
         let dy = (mouse.y-center.y)/size
         let contact = inside ? max(abs(dx),abs(dy)) < 0.49 :
             (abs(dx) < 0.39 && dy > -0.34 && dy < 0.39)
-        if travel > 0 { lastInput = now }
+        if travel > 0 || playing { lastInput = now }
         if !inside && contact { entered = now }
         inside = contact && (inside || travel > 0)
         held = inside ? now-entered:0

@@ -65,6 +65,10 @@ func (p press) jump(m motion, n int) (x, y float64, row, col int, blend float64)
 			col = i
 		}
 	}
+	// Stay on the planted frame until the button is released.
+	if p.clock >= .27 && p.clock <= .36 {
+		col = 8
+	}
 	z, c := math.Sincos(p.angle)
 	side := math.Abs(c)
 	toeX := side*39 - z*6.7

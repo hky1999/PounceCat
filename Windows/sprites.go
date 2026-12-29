@@ -19,7 +19,11 @@ func loadSheet(style int) *image.RGBA {
 		panic(err)
 	}
 	src, err := png.Decode(bytes.NewReader(pngData))
-	if err != nil || src.Bounds() != image.Rect(0, 0, 12*96, 274*96) {
+	rows := 274
+	if style == 4 {
+		rows = 280
+	}
+	if err != nil || src.Bounds() != image.Rect(0, 0, 12*96, rows*96) {
 		panic("Invalid cat sprite sheet")
 	}
 	result := image.NewRGBA(src.Bounds())

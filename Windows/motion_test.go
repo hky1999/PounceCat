@@ -44,7 +44,7 @@ func TestSheet(t *testing.T) {
 	for style := range styles {
 		src := loadSheet(style)
 		b := make([]byte, 60*60*4)
-		for i := 0; i < 274; i++ {
+		for i := 0; i < src.Bounds().Dy()/96; i++ {
 			raster(src, b, 60, i, 11)
 			opaque := 0
 			for j := 3; j < len(b); j += 4 {
@@ -91,5 +91,27 @@ func TestPressAndRest(t *testing.T) {
 	}
 	if row < 193 {
 		t.Fatal("did not lie down")
+	}
+}
+
+func TestGreetingAndBall(t *testing.T) {
+	for i := 0; i < 3000; i++ {
+		row, col, blend := greeting(float64(i)/1000, -2.3)
+		if row < 0 || row >= 280 || col < 0 || col > 11 || (row >= 48 && (row < 274 || blend != 0)) {
+			t.Fatal(i, row, col, blend)
+		}
+	}
+	const n = 22
+	var b [n * n * 4]byte
+	for _, compression := range []float64{0, 1, -.35} {
+		paintBall(b[:], n, .42, compression)
+		if b[3] != 0 || b[4*(n/2*n+n/2)+3] != 255 {
+			t.Fatal("ball hotspot")
+		}
+		for i := 0; i < len(b); i += 4 {
+			if max(b[i], b[i+1], b[i+2]) > b[i+3] {
+				t.Fatal("not premultiplied")
+			}
+		}
 	}
 }

@@ -14,7 +14,7 @@ import AppKit
                 c.saveGState()
                 c.translateBy(x:CGFloat(col)*100,y:CGFloat(coat.rawValue)*100)
                 let pet = Tabby(g:c,coat:coat)
-                if col < 5 {
+                if coat == .pie && col == 5 { pet.wave(0.62) } else if col < 5 {
                     pet.draw(CGFloat(col)*CGFloat.pi/4,running:col != 2,phase:0.9,
                              age:0,bounce:col == 0 ? 1:0,dash:col == 4 ? 1:0)
                 } else {

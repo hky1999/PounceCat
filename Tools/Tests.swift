@@ -2,6 +2,14 @@ import AppKit
 
 @main struct Tests {
     static func main() {
+        var greeting = Touch()
+        greeting.update(mouse:.zero,center:CGPoint(x:80,y:0),size:60,now:10,dt:0.02)
+        precondition(greeting.waveTime(at:11.99,requested:nil) == nil)
+        precondition(greeting.waveTime(at:12,requested:nil) == 0)
+        precondition(greeting.waveTime(at:15,requested:nil) == nil)
+        greeting.update(mouse:CGPoint(x:80,y:0),center:CGPoint(x:80,y:0),size:60,now:16,dt:0.02)
+        precondition(greeting.waveTime(at:18,requested:nil) == nil)
+        precondition(greeting.waveTime(at:18,requested:17) == 1)
         var press = Press()
         press.step(1,mouse:.zero,now:0)
         press.step(1,mouse:.zero,now:0.29)

@@ -13,6 +13,7 @@ struct Pounce {
     var air: CGFloat { sin(.pi*min(1,max(0,(time-0.065)/0.205))) }
     var landing: CGFloat { progress(0.185,0.27)-progress(0.36,0.58) }
     var extend: CGFloat { progress(0.06,0.215)-progress(0.36,0.58) }
+    var rebound: CGFloat { sin(.pi*min(1,max(0,(time-0.36)/0.22))) }
     var advance: CGFloat { progress(0.065,0.27)-progress(0.36,0.58) }
 
     // Four real limbs share the same projection. This also defines the contact
