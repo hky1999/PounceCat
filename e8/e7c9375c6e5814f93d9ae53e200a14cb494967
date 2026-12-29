@@ -1,0 +1,28 @@
+Tools/Preview.swift
+  s_953eb9ce83d401::t_827fd12034996c 7,11-13,15-27,29-33,48-50,52
+README.md
+  s_953eb9ce83d401::t_827fd12034996c 7-8
+Sources/Tabby.swift
+  s_953eb9ce83d401::t_827fd12034996c 134-136,141,143-145,157
+.github/workflows/release.yml
+  s_953eb9ce83d401::t_5da5f9c27a675e 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "e8e7c9375c6e5814f93d9ae53e200a14cb494967",
+  "prompts": {},
+  "sessions": {
+    "s_953eb9ce83d401": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bfd1-102f-7c42-9f6c-a01f6c232eb3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "hky1999 <50011172+hky1999@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_827fd12034996c": 8
+  }
+}
