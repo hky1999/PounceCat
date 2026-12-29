@@ -1,0 +1,86 @@
+name: Build PounceCat
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test motion, menu and overlays
+        run: ./test.sh
+      - name: Build and verify universal app
+        run: |
+          ./build.sh
+          version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Version in Info.plist must match tag"
+            exit 1
+          fi
+          mv "dist/PounceCat-$version-test.zip" dist/PounceCat-macOS-universal.zip
+          unzip -q dist/PounceCat-macOS-universal.zip -d build/check
+          codesign --verify --strict --all-architectures build/check/PounceCat.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macOS-universal
+          path: dist/PounceCat-macOS-universal.zip
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Windows
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Test and compile standalone Windows executable
+        run: |
+          go test ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -trimpath -ldflags="-s -w -H=windowsgui" -o PounceCat.exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $p = Start-Process .\PounceCat.exe -ArgumentList "--smoke" -PassThru
+          if (!$p.WaitForExit(30000) -or $p.ExitCode -ne 0) { throw "Window smoke test failed" }
+          Compress-Archive -Path PounceCat.exe -DestinationPath PounceCat-Windows-x64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Windows-x64
+          path: Windows/PounceCat-Windows-x64.zip
+          if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish tagged builds and SHA-256 checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum *.zip > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "PounceCat $GITHUB_REF_NAME" --generate-notes \
+            --notes "macOS is ad-hoc signed and not notarized. Windows is unsigned." \
+            *.zip SHA256SUMS

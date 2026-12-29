@@ -1,0 +1,282 @@
+import AppKit
+
+// A little ground plane below the panel center keeps the tip just ahead of the paws.
+enum Gait: Int { case walk, trot, sprint }
+struct Trail {
+    private(set) var gait = Gait.walk
+    private var filteredSpeed: CGFloat = 0
+    private(set) var bounce: CGFloat = 0
+    private(set) var dash: CGFloat = 0
+    var center = CGPoint.zero
+    private(set) var heading: CGFloat = 0
+    private(set) var gaze: CGFloat = 0
+    private(set) var tailAngle: CGFloat = 0
+    var turning: Bool { abs(gaze-heading)+abs(heading-tailAngle) > 0.02 }
+    var phase: CGFloat = 0
+    var age: CGFloat = 0
+    var moving = false
+    private var screen = CGRect.zero
+    private var direction = CGPoint(x:0.8,y:0.6)
+    private var last = CGPoint.zero
+    private var lastChange: Double = 0
+    private var normal = CGPoint.zero
+
+    mutating func step(mouse:CGPoint, screen frame:CGRect, now:Double, dt:CGFloat, size:CGFloat, distance:CGFloat, speed:CGFloat) {
+        let reset = screen != frame
+        screen = frame
+        let box = frame.insetBy(dx:size/2,dy:size/2)
+        let gap = size*distance
+        let target = CGPoint(x:mouse.x,y:mouse.y+size*0.235)
+        if reset {
+            direction = CGPoint(x:mouse.x < frame.midX ? -0.8:0.8, y:0.6)
+            center = CGPoint(x:target.x-direction.x*gap,y:target.y+direction.y*gap*0.65)
+            lastChange = now
+        }
+        let mouseSpeed = reset ? 0 : hypot(mouse.x-last.x,mouse.y-last.y)/max(0.001,dt)
+        if mouse != last { last = mouse; lastChange = now }
+        let dx = target.x-center.x
+        let dy = center.y-target.y
+        let sy: CGFloat = dy < 0 ? 1.85 : 0.65
+        let length = hypot(dx,dy/sy)
+        let error = length-gap
+        let following = error > 0.35
+        if following && length > 0 {
+            direction = CGPoint(x:dx/length,y:dy/sy/length)
+        }
+        if following || (now-lastChange > 0.14 && error < -size*0.07) {
+            let goalX = target.x-direction.x*gap
+            let goalY = target.y+direction.y*gap*(direction.y < 0 ? 1.85:0.65)
+            let f = 1-exp(-dt*speed*2.15)
+            center.x += (goalX-center.x)*f
+            center.y += (goalY-center.y)*f
+        }
+        center.x = min(box.maxX,max(box.minX,center.x))
+        center.y = min(box.maxY,max(box.minY,center.y))
+        let travel = hypot(center.x-normal.x,center.y-normal.y)
+        normal = center
+        moving = !reset && travel > dt*size*0.18 && now-lastChange < 0.55
+        let speedSample = reset ? 0 : max(mouseSpeed, 0.75*travel/max(0.001,dt))
+        let alpha = 1-exp(-dt/0.075)
+        filteredSpeed += (min(1800,speedSample)-filteredSpeed)*alpha
+        // Thresholds in screen points/s. Separate entry and exit speeds prevent chatter.
+        if filteredSpeed > 650 { gait = .sprint }
+        else if filteredSpeed < 125 { gait = .walk }
+        else if filteredSpeed > 180 && gait == .walk || filteredSpeed < 490 && gait == .sprint { gait = .trot }
+        bounce += ((moving && gait != .walk ? 1.0:0.0)-bounce)*alpha
+        dash += ((moving && gait == .sprint ? 1.0:0.0)-dash)*alpha
+        if moving {
+            let cadence = 6 + 7*bounce + 6*dash + min(10,filteredSpeed*0.032)
+            phase += cadence*dt
+            age = 0
+        } else { age += dt }
+        // Follow the shortest arc. The head leads the shoulders and the tail trails.
+        let angle = atan2(direction.y,direction.x)
+        if reset { heading = angle; gaze = angle; tailAngle = angle }
+        let delta = atan2(sin(angle-heading),cos(angle-heading))
+        heading += max(-10*dt,min(10*dt,delta*(1-exp(-dt*12))))
+        gaze = heading + max(-0.65,min(0.65,gaze-heading+(heading+delta-gaze)*(1-exp(-dt*22))))
+        tailAngle += (heading-tailAngle)*(1-exp(-dt*8))
+    }
+}
+
+struct Tabby {
+    let g: CGContext
+    let ink = 0x343440
+    let fur = 0xfffdfa
+    let gray = 0xd7d7dd
+    let stripe = 0x858594
+
+    func stroke(_ path:CGPath, _ width:CGFloat, _ color:Int) {
+        g.addPath(path)
+        g.setLineWidth(width)
+        g.setStrokeColor(rgb(color))
+        g.strokePath()
+    }
+    func fill(_ path:CGPath,_ color:Int,_ line:CGFloat = 0) {
+        g.addPath(path)
+        g.setFillColor(rgb(color))
+        g.fillPath()
+        if line > 0 { stroke(path,line,ink) }
+    }
+    func oval(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,_ color:Int) {
+        g.setFillColor(rgb(color))
+        g.fillEllipse(in:CGRect(x:x-w,y:y-h,width:w*2,height:h*2))
+    }
+
+    func face(_ x:CGFloat,_ y:CGFloat,_ yaw:CGFloat,_ back:CGFloat,_ blink:Bool,_ tilt:CGFloat,_ dash:CGFloat) {
+        g.saveGState()
+        defer { g.restoreGState() }
+        g.translateBy(x:x,y:y)
+        g.rotate(by:tilt)
+        g.scaleBy(x:1-0.08*abs(yaw),y:1)
+        let ear = -23+dash*4
+        let head = Path(-20,-6).q(-22,ear-4,-17,ear).q(-13,ear,-6,-16)
+            .q(0,-17,6,-16).q(15,ear-2,18,ear).q(21,ear,20,-6)
+            .c(29,9,16,17,0,17).c(-17,17,-28,9,-20,-6).closed
+        fill(head,fur,2.65)
+        g.saveGState()
+        g.addPath(head); g.clip()
+        let shift = yaw*8*(1-back)
+        fill(Path(-24,-25).l(25,-25).l(23,1).q(14,1,shift,-6).q(-8,2,-25,0).closed,0xe5e5eb)
+        for d:CGFloat in [-1,0,1] {
+            let sx = d*5.6+shift
+            let sy:CGFloat = -14+back*7
+            fill(Path(sx-2,sy).q(sx,sy-3,sx+2,sy).q(sx+2,sy+7,sx+d,sy+(d == 0 ? 11:8)).q(sx-2,sy+4,sx-2,sy).closed,stripe)
+        }
+        g.restoreGState()
+        stroke(head,2.55,ink)
+        if back >= 1 { return }
+        g.setAlpha(1-back)
+        g.addPath(head); g.clip()
+        for d:CGFloat in [-1,1] {
+            fill(Path(17*d,-10).l(16*d,ear+5).l(11*d,-13).closed,0xf7aca9)
+        }
+        let e = yaw*(10+6*abs(yaw))
+        for d:CGFloat in [-1,1] {
+            let visible = min(1,max(0,(0.99-d*yaw)*3.8))
+            g.saveGState()
+            defer { g.restoreGState() }
+            g.setAlpha(visible*(1-back))
+            let x = e+d*(8-3*abs(yaw))
+            oval(x+4*d,8,3.7,1.9,0xffc4bd)
+            if blink { stroke(Path(x-3,3).q(x,6,x+3,3).path,2,ink) }
+            else {
+                oval(x,2,3.9,4.65,0x252432)
+                oval(x+1.15,0.6,1.48,1.52,0xffffff)
+                oval(x-1,4,0.66,0.66,0xffffff)
+            }
+        }
+        let nx = e+4*yaw
+        oval(nx,5,1.9,1.35,ink)
+        if abs(yaw) < 0.94 { stroke(Path(nx-4,8).q(nx-2,10,nx,7).q(nx+2,10,nx+4,8).path,1.55,ink) }
+        for d:CGFloat in [-1,1] where d*yaw < 0.84 {
+            let wx = d*15+e*0.65
+            stroke(Path(wx,5).l(wx+d*8,4).path,1.5,ink)
+            stroke(Path(wx,8).l(wx+d*7,10.5).path,1.5,ink)
+        }
+    }
+
+    func draw(_ h:CGFloat, running:Bool, phase:CGFloat, age:CGFloat, bounce:CGFloat, dash:CGFloat, gaze:CGFloat? = nil, tailAngle:CGFloat? = nil) {
+        g.saveGState()
+        defer { g.restoreGState() }
+        g.setLineCap(.round)
+        g.setLineJoin(.round)
+        let sign: CGFloat = cos(h) < 0 ? -1:1
+        let side = abs(cos(h)), depth = sin(h)
+        if sign < 0 { g.translateBy(x:100,y:0); g.scaleBy(x:-1,y:1) }
+        let look = gaze ?? h
+        let faceSide = sign*cos(look)
+        let hidden = min(1,max(0,-sin(look)*2.3))
+        let back = depth < 0
+        let wave = running ? sin(phase) : 0
+        let up = running ? abs(wave)*(1.4+2*bounce)+dash*(2+wave*2) : sin(age*3)*0.85
+        let stretch:CGFloat = 12.5+2*bounce+3*dash*wave
+        let x = 50+side*3
+        let y = 58-up
+        let a = CGPoint(x:x+side*stretch,y:y+depth*10+dash*3)
+        let b = CGPoint(x:x-side*stretch,y:y-depth*10)
+        g.saveGState()
+        g.setAlpha(0.16)
+        oval(53,81+2*abs(depth),17+side*15-2*up,4,ink)
+        g.restoreGState()
+
+        func tail() {
+            let s = running ? sin(phase-0.6) : sin(age*2)
+            let trailing = sign*cos(tailAngle ?? h)
+            let tipX = min(91,max(9,b.x-trailing*(26+dash*7)+(1-side)*sign*(back ? 13:7)+s*4*sign))
+            let tipY = max(7,b.y - (35+6*depth) + s*4+dash*side*14)
+            let tail = Path(b.x-6*side,b.y-3).c(b.x-24*trailing,b.y-6,tipX-3*side,tipY+9,tipX,tipY).path
+            stroke(tail,11.5,ink)
+            stroke(tail,7,fur)
+            g.saveGState()
+            g.setLineDash(phase:0,lengths:[3.5,4.5])
+            g.setLineCap(.butt)
+            stroke(tail,7,stripe)
+            g.restoreGState()
+        }
+        func head() {
+            let hy = max(28,a.y-17+dash*6)
+            face(a.x+faceSide*2,hy,faceSide,hidden,!running && age.truncatingRemainder(dividingBy:3.2)>3.04,
+                 faceSide*(0.075+dash*0.14)+wave*0.04*sign,dash)
+        }
+        func foot(_ front:Bool,_ near:Bool,blend:Bool = false) {
+            let p = front ? a:b
+            let d:CGFloat = near ? 1:-1
+            // Project shoulder width perpendicular to the spine. Each paw keeps
+            // its own phase as the body turns across the screen's vertical axis.
+            let limb: CGFloat = front ? 1:-1
+            let lane = -depth*d*9.8
+            let beat = phase + (d*sign > 0 ? 0:CGFloat.pi*(1-0.83*dash))
+            let stride = running ? sin(beat)*limb : 0
+            let lift = running ? max(0,cos(beat)*limb)*(3.5+2*bounce) : 0
+            let reach = stride*(5+5*bounce+5*dash)*(1-0.65*side*abs(depth))
+            let hip = p.x+lane*0.8
+            let toe = p.x+lane+reach*side
+            let floor = 76 + limb*depth*7.5 + d*side*3
+            let sole = floor+depth*reach*0.42-lift-dash*(5+wave*3)
+            let leg = Path(hip,p.y+5).q(hip-limb*2*side,sole-4,toe,sole).l(toe+1.4*side,sole).path
+            if blend {
+                stroke(leg,8.9,fur)
+                if !running { stroke(Path(toe,sole+2).l(toe,sole+3.6).path,1.1,stripe) }
+            } else {
+                stroke(leg,14,ink)
+                stroke(leg,9,near ? fur:gray)
+            }
+        }
+        func body() {
+            g.saveGState()
+            defer { g.restoreGState() }
+            g.translateBy(x:x,y:y)
+            // The projected spine shortens in front and rear views.
+            g.rotate(by:depth*side*1.32)
+            let w = 17+side*11+side*(stretch-12.5)
+            let height = 19-side*2-dash*3
+            g.scaleBy(x:w/28,y:height/17)
+            // Raised rump, dipped back, rounded chest and a shallow belly tuck.
+            let trunk = Path(-28,1).c(-28,-12,-18,-21,-6,-16)
+                .q(2,-13,8,-19).c(20,-25,29,-12,26,1)
+                .c(25,14,14,19,5,15).q(-2,12,-9,15)
+                .c(-19,20,-29,13,-28,1).closed
+            fill(trunk,fur,2.45)
+            g.saveGState()
+            g.addPath(trunk); g.clip()
+            fill(Path(-30,-6).q(-18,-1,-9,-6).q(0,-9,14,-6).l(20,-25).l(-30,-24).closed,0xe4e4e9)
+            for i in 0...2 {
+                let u = CGFloat(i)*6-12
+                fill(Path(u-2,-17).l(u+2,-17).q(u-1,-7,u+1,-2).q(u-6,-8,u-2,-17).closed,stripe)
+            }
+            g.restoreGState()
+            stroke(trunk,2.45,ink)
+            if !back {
+                g.setAlpha(side)
+                stroke(Path(-19,0).c(-11,-5,-4,3,-9,11).path,1.9,0x777581)
+            }
+        }
+        if !back { tail() }
+        foot(false,false); foot(true,false)
+        foot(!back,true); foot(back,true)
+        body()
+        if side < 0.45 {
+            foot(!back,false,blend:true)
+            foot(!back,true,blend:true)
+        } else {
+            foot(false,true,blend:true)
+            foot(true,true,blend:true)
+        }
+        if back {
+            // Blend the nape into the shoulders instead of outlining a second oval.
+            head()
+            let neck = Path(a.x,a.y-5).q(a.x-2*side,a.y-3,a.x-4*side,a.y).path
+            stroke(neck,19,fur)
+            tail()
+        } else {
+            head()
+            // Leave the cheeks outlined but let the chin flow into the chest.
+            let hx = a.x+faceSide*2
+            let chin = max(28,a.y-17+dash*6)+16
+            fill(Path(hx-10,chin-3).q(hx,chin-1,hx+8,chin-3)
+                .l(hx+7,chin+3).q(hx,chin+6,hx-10,chin+2).closed,fur)
+            stroke(Path(hx-8,chin-1).q(hx-3,chin+1,hx,chin).q(hx+3,chin+3,hx+7,chin-1).path,1.45,gray)
+        }
+    }
+}
