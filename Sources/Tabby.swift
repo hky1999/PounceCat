@@ -131,13 +131,18 @@ struct Tabby {
         for d:CGFloat in [-1,1] {
             fill(Path(17*d,-10).l(16*d,ear+5).l(11*d,-13).closed,0xf7aca9)
         }
-        let e = yaw*(10+6*abs(yaw))
+        // As the head turns away, carry the eyes around the cheek and out of sight.
+        let e = yaw*(10+6*abs(yaw)+18*back)
+        g.setAlpha(1)
         for d:CGFloat in [-1,1] {
             let visible = min(1,max(0,(0.99-d*yaw)*3.8))
             g.saveGState()
             defer { g.restoreGState() }
-            g.setAlpha(visible*(1-back))
+            if visible <= 0 || d*yaw > 0 && back > 0 { continue }
             let x = e+d*(8-3*abs(yaw))
+            g.translateBy(x:x,y:0)
+            g.scaleBy(x:visible,y:1)
+            g.translateBy(x:-x,y:0)
             oval(x+4*d,8,3.7,1.9,0xffc4bd)
             if blink { stroke(Path(x-3,3).q(x,6,x+3,3).path,2,ink) }
             else {
@@ -149,6 +154,7 @@ struct Tabby {
         let nx = e+4*yaw
         oval(nx,5,1.9,1.35,ink)
         if abs(yaw) < 0.94 { stroke(Path(nx-4,8).q(nx-2,10,nx,7).q(nx+2,10,nx+4,8).path,1.55,ink) }
+        g.setAlpha(1-back)
         for d:CGFloat in [-1,1] where d*yaw < 0.84 {
             let wx = d*15+e*0.65
             stroke(Path(wx,5).l(wx+d*8,4).path,1.5,ink)

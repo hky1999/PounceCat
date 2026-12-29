@@ -4,25 +4,33 @@ import ImageIO
 @main struct Preview {
     static func main() {
         let url = URL(fileURLWithPath:"Preview.gif")
-        let output = CGImageDestinationCreateWithURL(url as CFURL,"com.compuserve.gif" as CFString,175,nil)!
+        let output = CGImageDestinationCreateWithURL(url as CFURL,"com.compuserve.gif" as CFString,240,nil)!
         CGImageDestinationSetProperties(output,[kCGImagePropertyGIFDictionary:[kCGImagePropertyGIFLoopCount:0]] as CFDictionary)
         let rect = CGRect(x:0,y:0,width:600,height:300)
         var cat = Trail()
-        for i in -175..<175 {
+        var touch = Touch()
+        var anchor = CGPoint.zero
+        for i in 0..<240 {
             autoreleasepool {
-                let t = CGFloat((i+175)%175)/25
-                let keys: [(CGFloat,CGFloat,CGFloat)] = [
-                    (0,180,138),(0.25,180,138),(1.85,320,138),(2.57,536,145),
-                    (3.24,536,145),(3.66,76,120),(4.05,76,120),(4.55,76,263),
-                    (4.9,76,263),(5.4,76,100),(5.78,76,100),(6.45,180,138),(7,180,138)]
-                let n = keys.firstIndex { $0.0 > t }!
-                let p = keys[n-1], q = keys[n]
-                let u = (t-p.0)/(q.0-p.0)
-                let x = p.1+(q.1-p.1)*u
-                let y = p.2+(q.2-p.2)*u
+                let t = CGFloat(i)/25
+                let angle = CGFloat.pi * (1.0 - min(1,t/4.3)*2)
+                var x = 300 + cos(angle)*179
+                var y = 130 + sin(angle)*82
+                if t < 4.55 { anchor = cat.center }
+                if t >= 4.6 && t<6.8 {
+                    x = anchor.x + 19*sin(t*7)
+                    y = anchor.y + 18 + sin(t*5)*6
+                }
+                if t >= 6.8 {
+                    x = 120+min(1,(t-6.8)*1.8)*250
+                    y = 120
+                }
                 let pointer = CGPoint(x:x,y:y)
-                cat.step(mouse:pointer,screen:rect,now:CGFloat(i+175)/25,dt:0.04,size:94,distance:0.57,speed:7.5)
-                guard i>=0 else { return }
+                let now = t+(t>8.05 ? 7.0:0)
+                touch.update(mouse:pointer,center:cat.center,size:94,now:now,dt:0.04)
+                if !touch.inside {
+                    cat.step(mouse:pointer,screen:rect,now:now,dt:0.04,size:94,distance:0.57,speed:7.5)
+                }
                 let c = CGContext(data:nil,width:600,height:300,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
                 c.translateBy(x:0,y:300)
                 c.scaleBy(x:1,y:-1)
@@ -37,7 +45,11 @@ import ImageIO
                 c.saveGState()
                 c.translateBy(x:cat.center.x-47,y:300-cat.center.y-47)
                 c.scaleBy(x:0.94,y:0.94)
+                if touch.inside || touch.asleep {
+                    Tabby(g:c).rest(sleep:touch.asleep,phase:touch.asleep ? now*2:touch.phase,lean:touch.lean)
+                } else {
                 Tabby(g:c).draw(cat.heading,running:cat.moving,phase:cat.phase,age:cat.age,bounce:cat.bounce,dash:cat.dash,gaze:cat.gaze,tailAngle:cat.tailAngle)
+                }
                 c.restoreGState()
                 c.translateBy(x:x,y:300-y)
                 c.setFillColor(rgb(0x302734))
