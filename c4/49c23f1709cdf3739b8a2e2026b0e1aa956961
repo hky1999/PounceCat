@@ -1,0 +1,97 @@
+Windows/motion.go
+  s_953eb9ce83d401::t_11d37524e9b387 11,22,43,49-71
+Windows/motion_test.go
+  s_953eb9ce83d401::t_fc300519bdba2b 47,65-68,70,72-73,78
+  s_953eb9ce83d401::t_11d37524e9b387 19,27,35-36,44-46,48-56,59-64,71,74-77,79-89,92-94
+  s_953eb9ce83d401::t_eb8da7128a00e2 69
+Tools/Tests.swift
+  s_953eb9ce83d401::t_2212d671750e43 112,115-118,120,125-128
+  s_953eb9ce83d401::t_f2be57e759a417 7,10
+  s_953eb9ce83d401::t_5d2e529c0d94b7 5-6,8-9,11-15
+  s_953eb9ce83d401::t_e141f13c47cc66 16-29
+Sources/Tabby.swift
+  s_953eb9ce83d401::t_2c42f8eb3b4981 188,190-191,235-240,243-250
+  s_953eb9ce83d401::t_fb06213d407c4d 85-88,90,112,124-128,199,201-202,205-206,215,273-284,289,316
+  s_953eb9ce83d401::t_f2be57e759a417 174,195,214,216,230-232,234,263,319
+  s_953eb9ce83d401::t_3f467b66a6a435 134
+Sources/Play.swift
+  s_953eb9ce83d401::t_f2be57e759a417 9-13,15,17,19-28,31,37,56
+  s_953eb9ce83d401::t_e5caa8eb2f0c52 1-8,14,16,18,29-30,32-36,38-55,57-75
+Tools/MenuTest.swift
+  s_953eb9ce83d401::t_e5caa8eb2f0c52 4,14-16
+Windows/press.go
+  s_953eb9ce83d401::t_11d37524e9b387 1-9,14-15,17-19,27-31,33-38,41,80-98,100-126
+  s_953eb9ce83d401::t_2c42f8eb3b4981 70,74
+  s_953eb9ce83d401::t_fc300519bdba2b 10-13,16,20-26,32,39-40,42-69,71-73,75-79,99
+Sources/Pounce.swift
+  s_953eb9ce83d401::t_f2be57e759a417 1-21,26,31-41
+  s_953eb9ce83d401::t_2c42f8eb3b4981 22-25,27-30
+Sources/Touch.swift
+  s_953eb9ce83d401::t_2212d671750e43 9-12,25,27-28,31,90-114,123-128,131-133,135-138
+  s_953eb9ce83d401::t_fb06213d407c4d 40,45-47,61,73-74,76-79,81,134
+Windows/sprites.go
+  s_953eb9ce83d401::t_fc300519bdba2b 22
+  s_953eb9ce83d401::t_11d37524e9b387 5,11-14,16-20
+Sources/Pie.swift
+  s_953eb9ce83d401::t_72e65c7290a345 26-44,46-49,51-55,57,60,62-64,66-74,78-80,82-85,87-91
+  s_953eb9ce83d401::t_5d2e529c0d94b7 50,77,81
+  s_953eb9ce83d401::t_fb06213d407c4d 1-25,45,56,58-59,61,65,75-76,86,92-93
+Sources/Kitten.swift
+  s_953eb9ce83d401::t_fb06213d407c4d 4,7-8
+art.sh
+  s_953eb9ce83d401::t_f2be57e759a417 6
+  s_953eb9ce83d401::t_5d2e529c0d94b7 9
+  s_953eb9ce83d401::t_f454d44a1aab15 5
+Tools/Sprites.swift
+  s_953eb9ce83d401::t_5d2e529c0d94b7 6
+  s_953eb9ce83d401::t_a63428d855aee1 7-11,17-18,24-35,43,45
+Windows/main_windows.go
+  s_953eb9ce83d401::t_fc300519bdba2b 134,145-149,153,155-157,165
+  s_953eb9ce83d401::t_11d37524e9b387 65-70,132-133,135-141,152,159-160,166-175,194-202,211-216
+Tools/Preview.swift
+  s_953eb9ce83d401::t_5d2e529c0d94b7 6-7,50,52,55
+  s_953eb9ce83d401::t_2212d671750e43 8,14,21-22,25-26,30,49,51,53
+test.sh
+  s_953eb9ce83d401::t_f2be57e759a417 5,9
+Sources/main.swift
+  s_953eb9ce83d401::t_f2be57e759a417 5,14-20,189-196,201,210
+  s_953eb9ce83d401::t_e5caa8eb2f0c52 8,13,21-28,46,63-64,80,91-92,108,113-117,182,186,199-200,202-209,214
+.github/workflows/release.yml
+  s_953eb9ce83d401::t_5716e18e453620 84-85
+Info.plist
+  s_953eb9ce83d401::t_c175dda0dbdde9 22,24
+README.md
+  s_953eb9ce83d401::t_cb39c7eb4421c1 3,5,7-10,12,14-16,24-25,27,45,60-61
+Tools/Poses.swift
+  s_953eb9ce83d401::t_b33f794aa97d5b 2,4-28
+Tools/Tap.swift
+  s_953eb9ce83d401::t_96286b5a4f31ad 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c449c23f1709cdf3739b8a2e2026b0e1aa956961",
+  "prompts": {},
+  "sessions": {
+    "s_953eb9ce83d401": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bfd1-102f-7c42-9f6c-a01f6c232eb3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "hky1999 <50011172+hky1999@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_11d37524e9b387": 13,
+    "t_2212d671750e43": 9,
+    "t_2c42f8eb3b4981": 15,
+    "t_5d2e529c0d94b7": 13,
+    "t_72e65c7290a345": 13,
+    "t_a1b15e94da0880": 13,
+    "t_e5caa8eb2f0c52": 12,
+    "t_f2be57e759a417": 14,
+    "t_fb06213d407c4d": 12,
+    "t_fc300519bdba2b": 14
+  }
+}
