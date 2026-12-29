@@ -57,8 +57,8 @@ go build -trimpath -ldflags="-s -w -H=windowsgui" -o PounceCat.exe .
 推送 main、打开 PR 或手动运行工作流都会测试和编译优化版，分别生成 macOS Universal 和 Windows x64 压缩包。只有推送与 Info.plist 版本一致的 v 开头标签才会自动创建 GitHub Release。两项构建都必须成功。
 
 ```bash
-git tag v1.6.0
-git push origin v1.6.0
+git tag v1.6.1
+git push origin v1.6.1
 ```
 
 正式签名的 Mac 版本可使用本地 `release.sh`。先在钥匙串中安装 Developer ID Application 证书并配置公证凭据，然后将示例身份替换为证书全名。脚本会提交 Apple 公证、附加公证票据并复验压缩包。请将签名版本作为独立文件发布，避免与 CI 的临时签名版本重名。

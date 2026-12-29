@@ -185,9 +185,9 @@ struct Tabby {
         let back = depth < 0
         let wave = running ? sin(phase) : 0
         let up = running ? abs(wave)*(1.4+2*bounce)+dash*(2+wave*2) : sin(age*3)*0.85
-        let stretch:CGFloat = 12.5+2*bounce+3*dash*wave+leap.extend*1.6-leap.crouch*2
-        let x = 50+side*3
-        let y = 58-up+leap.crouch*7+leap.landing*2.5-leap.air*3
+        let stretch:CGFloat = (pie ? 15.8:12.5)+2*bounce+3*dash*wave+leap.extend*1.6-leap.crouch*2
+        let x = 50+side*(pie ? 0.8:3)
+        let y = (pie ? 55.5:58)-up+leap.crouch*7+leap.landing*2.5-leap.air*3
         let a = CGPoint(x:x+side*stretch,y:y+depth*10+dash*3+leap.landing*4)
         let b = CGPoint(x:x-side*stretch,y:y-depth*10)
         g.saveGState()
@@ -201,8 +201,8 @@ struct Tabby {
             let tipX = min(91,max(9,b.x-trailing*(26+dash*7)+(1-side)*sign*(back ? 13:7)+s*(pie ? 10:4)*sign))
             let tipY = max(7,b.y - ((pie ? 23:35)+6*depth) + s*(pie ? 8:4)+dash*side*14)
             let tail = Path(b.x-6*side,b.y-3).c(b.x-24*trailing,b.y-6,tipX-3*side,tipY+9,tipX,tipY).path
-            stroke(tail,11.5,ink)
-            stroke(tail,7,coat == .calico ? accent:fur)
+            stroke(tail,pie ? 9.8:11.5,ink)
+            stroke(tail,pie ? 5.5:7,coat == .calico ? accent:fur)
             if pie { return }
             g.saveGState()
             g.setLineDash(phase:0,lengths:[3.5,4.5])
@@ -221,11 +221,13 @@ struct Tabby {
             // Project shoulder width perpendicular to the spine. Each paw keeps
             // its own phase as the body turns across the screen's vertical axis.
             let limb: CGFloat = front ? 1:-1
-            let lane = -depth*d*9.8
+            let lane = -depth*d*(pie ? 8.2:9.8)
             let beat = phase + (d*sign > 0 ? 0:CGFloat.pi*(1-0.83*dash))
             let stride = running ? sin(beat)*limb : 0
             let lift = running ? max(0,cos(beat)*limb)*(3.5+2*bounce) : 0
-            let reach = stride*(5+5*bounce+5*dash)*(1-0.65*side*abs(depth))
+            // Keep the terrier's feet separated under its narrower waist on recovery.
+            let tuck: CGFloat = pie && stride*limb < 0 ? 1-0.39*dash:1
+            let reach = stride*(5+5*bounce+5*dash)*(1-0.65*side*abs(depth))*tuck
             let hip = p.x+lane*0.8
             let contact = Pounce.toe(h,front:front,near:near)
             let walk = p.x+lane+reach*side
@@ -239,7 +241,7 @@ struct Tabby {
             let leg = Path(hip,p.y+5).q(jointX,sole-4-11*wrist,toe,sole)
                 .l(toe+(1.4+1.5*wrist)*side,sole).path
             if blend {
-                stroke(leg,8.9,fur)
+                stroke(leg,pie ? 7.1:8.9,fur)
                 if !running {
                     if attacking && leap.extend > 0.45 {
                         oval(toe,sole,6.4,4.7,fur)
@@ -249,8 +251,8 @@ struct Tabby {
                     } else { stroke(Path(toe,sole+2).l(toe,sole+3.6).path,1.1,stripe) }
                 }
             } else {
-                stroke(leg,14,ink)
-                stroke(leg,9,near ? fur:gray)
+                stroke(leg,pie ? 11.8:14,ink)
+                stroke(leg,pie ? 7.2:9,near ? fur:gray)
             }
         }
         func body() {
@@ -259,11 +261,17 @@ struct Tabby {
             g.translateBy(x:x,y:y)
             // The projected spine shortens in front and rear views.
             g.rotate(by:depth*side*1.32)
-            let w = 17+side*11+side*(stretch-12.5)
-            let height = (pie ? 16.5:19)-side*2-dash*3-3*leap.landing-2*leap.crouch
+            let w = (pie ? 14.4+side*13.6:17+side*11)+side*(stretch-12.5)
+            let baseHeight = pie ? 14.4-side*2.2-dash*1.7 : 19-side*2-dash*3
+            let height = baseHeight-3*leap.landing-2*leap.crouch
             g.scaleBy(x:w/28,y:height/17)
             // Raised rump, dipped back, rounded chest and a shallow belly tuck.
-            let trunk = Path(-28,1).c(-28,-12,-18,-21,-6,-16)
+            let trunk = pie ?
+                Path(-28,0).c(-28,-12,-21,-17,-13,-16)
+                    .q(1,-14,11,-18).c(24,-22,30,-10,26,2)
+                    .c(24,14,18,20,9,17).c(-3,14,-4,6,-15,11)
+                    .c(-24,16,-29,9,-28,0).closed :
+                Path(-28,1).c(-28,-12,-18,-21,-6,-16)
                 .q(2,-13,8,-19).c(20,-25,29,-12,26,1)
                 .c(25,14,14,19,5,15).q(-2,12,-9,15)
                 .c(-19,20,-29,13,-28,1).closed
@@ -273,7 +281,7 @@ struct Tabby {
             if pie {
                 // White spine and chest, separate shoulder and rump patches.
                 let shift = (1-side)*11
-                oval(-3-shift,-4,8.5,15,accent)
+                oval(-3-shift,-4,7.6,15,accent)
                 oval(-23,-9,8,11,0xa85f2d)
                 if back { oval(21,-10,7,11,accent) }
             } else if coat == .calico {
@@ -309,7 +317,7 @@ struct Tabby {
             // Blend the nape into the shoulders instead of outlining a second oval.
             head()
             let neck = Path(a.x,a.y-5).q(a.x-2*side,a.y-3,a.x-4*side,a.y).path
-            stroke(neck,19,fur)
+            stroke(neck,pie ? 14:19,fur)
             tail()
         } else {
             head()
